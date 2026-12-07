@@ -1,27 +1,32 @@
 name: Check ShiurBank services
+# GitHub drops most short cron runs (in practice this ran only 2-7 times a day).
+# So each run checks every five minutes for about 5.5 hours, then starts the
+# next run itself. The cron below is only a backstop that restarts the chain
+# if a run is ever lost; the concurrency group keeps at most one run going.
 on:
   workflow_dispatch:
     inputs:
       force:
-        description: Run all checks, including hourly upload checks
+        description: Run all checks, including hourly upload checks, on the first round
         type: boolean
         default: false
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '7 * * * *'
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: service-monitor
   cancel-in-progress: false
 jobs:
   monitor:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Run real service checks and publish observations
+      - name: Run real service checks every five minutes and publish observations
         env:
           GH_TOKEN: ${{ github.token }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -39,8 +44,26 @@ jobs:
           ENABLE_UPLOAD_CHECKS: ${{ vars.ENABLE_UPLOAD_CHECKS }}
           FORCE_CHECKS: ${{ inputs.force }}
         run: |
-          if [ "$FORCE_CHECKS" = "true" ]; then
-            node scripts/run.mjs --publish --force
-          else
-            node scripts/run.mjs --publish
-          fi
+          end=$(( $(date +%s) + 330 * 60 ))
+          failed=0
+          round=0
+          while :; do
+            started=$(date +%s)
+            args="--publish"
+            if [ "$round" = 0 ] && [ "$FORCE_CHECKS" = "true" ]; then args="--publish --force"; fi
+            echo "::group::Round $round at $(date -u +%H:%M:%SZ)"
+            if ! timeout 7m node scripts/run.mjs $args; then failed=1; fi
+            echo "::endgroup::"
+            round=$(( round + 1 ))
+            next=$(( started + 300 ))
+            if [ "$next" -ge "$end" ]; then break; fi
+            wait=$(( next - $(date +%s) ))
+            if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+          done
+          echo "Finished $round rounds."
+          exit $failed
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run monitor.yml -R "$GITHUB_REPOSITORY" --ref main

@@ -5,7 +5,7 @@ Independent public status page for ShiurBank. The application remains in its sep
 ## Architecture
 
 - GitHub Pages serves `docs/` at `status.shiurbank.org`.
-- A separate GitHub Actions workflow runs synthetic checks on a five-minute schedule. GitHub scheduling is best-effort and may be delayed or dropped; this is not a five-minute detection guarantee.
+- A separate GitHub Actions workflow runs synthetic checks every five minutes. GitHub drops most short cron runs, so each run loops for about 5.5 hours and then starts the next run itself (workflow_dispatch with the run's own token); an hourly cron restarts the chain if a run is ever lost. This is still not a five-minute detection guarantee.
 - Sanitized observations and 90 days of daily aggregates live in `state.json` on the `monitor-data` branch. The page reads that public file from GitHub, never from ShiurBank. Monitoring does not depend on a laptop, the ShiurBank API, Vercel or Supabase to store or serve its history.
 - If the monitor, raw-data host or a dependency stops, individual freshness limits turn stale statuses unknown. Previously confirmed incidents stay visible until recovery is observed. GitHub itself is a remaining shared failure domain for monitoring, history and this page.
 - Checks run from one external runner location. Two failed scheduled observations open an incident; two successful observations resolve it. A slow observation is degraded. HTTP read failures receive one bounded retry. Ambiguous uploads are never automatically repeated.
