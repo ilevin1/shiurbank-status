@@ -51,7 +51,7 @@ The page automatically lists detected incidents and recovery. To inspect a failu
 ## Alerts and backups
 
 - Alerts cost nothing: they use the owner's free Healthchecks.io account. After each round the monitor pings `HEALTHCHECKS_MONITOR_PING_URL`, adding `/fail` with "URGENT: ShiurBank … is down" when any service is in outage (two failed checks in a row). Healthchecks.io emails once when it goes down and once when it recovers, and also if the pings stop because the monitor itself died.
-- **Nightly backups** reads Healthchecks.io with `HEALTHCHECKS_READ_KEY`. It passes only if every check in that project except "URGENT ShiurBank" (at least two: database and shiurim copy) is up and pinged within 30 hours. The backup jobs ping only after the database dump passes its restore test and the media copy finishes; those checks also email on their own when a backup fails.
+- **Nightly backups** reads Healthchecks.io with `HEALTHCHECKS_READ_KEY`. It passes only if both "ShiurBank nightly …" checks (database backup and media copy) are up and pinged within 30 hours. The backup jobs ping only after the database dump passes its restore test and the media copy finishes; those checks also email on their own when a backup fails.
 - No SMS, calls, paid monitoring or AI compute. The backups row adds one free Healthchecks.io request an hour and nothing on ShiurBank's providers.
 
 ## Costs and quotas
