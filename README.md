@@ -48,7 +48,12 @@ Uploads do not create public content, notify listeners, run transcription, gener
 
 The page automatically lists detected incidents and recovery. To inspect a failure, open the linked workflow run; output is restricted to check name, allowlisted reason and duration. Fix the affected service, run **Check ShiurBank services** manually (force all checks if required), and verify two successful observations. Do not edit monitoring results to paint a service green. To pause monitoring, disable that workflow; the public page will automatically become unknown after freshness limits expire. Credential rotation uses normal repository Secrets settings.
 
-No emails, SMS, calls, commercial monitoring subscription or AI compute are enabled. GitHub may notify repository watchers of failed runs according to their own settings.
+## Alerts and backups
+
+- When a service opens an incident (two failed checks in a row), the monitor emails `ALERT_EMAIL` once through SendGrid ("URGENT: ShiurBank … is down"), and once more when it recovers. Services that fail together share one email. A failed send is retried on the next round. Secrets: `SENDGRID_API_KEY` (Mail Send only), `ALERT_EMAIL`.
+- **Nightly backups** reads Healthchecks.io with a read-only key (`HEALTHCHECKS_READ_KEY`). It passes only if every check whose name contains "backup" is up and pinged within 30 hours. The backup jobs ping only after the database dump passes its restore test and the media copy finishes.
+- If the monitor itself stops, no check can email. So each round pings `HEALTHCHECKS_MONITOR_PING_URL`; Healthchecks.io emails when those pings stop.
+- No SMS, calls, commercial monitoring subscription or AI compute are enabled. Emails are a handful a month on the existing SendGrid plan; Healthchecks.io's free plan covers the checks.
 
 ## Costs and quotas
 
