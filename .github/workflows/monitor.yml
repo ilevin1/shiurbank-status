@@ -45,8 +45,6 @@ jobs:
           FORCE_CHECKS: ${{ inputs.force }}
           HEALTHCHECKS_READ_KEY: ${{ secrets.HEALTHCHECKS_READ_KEY }}
           HEALTHCHECKS_MONITOR_PING_URL: ${{ secrets.HEALTHCHECKS_MONITOR_PING_URL }}
-          SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
-          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: |
           end=$(( $(date +%s) + 330 * 60 ))
           failed=0

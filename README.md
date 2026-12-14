@@ -50,10 +50,9 @@ The page automatically lists detected incidents and recovery. To inspect a failu
 
 ## Alerts and backups
 
-- When a service opens an incident (two failed checks in a row), the monitor emails `ALERT_EMAIL` once through SendGrid ("URGENT: ShiurBank … is down"), and once more when it recovers. Services that fail together share one email. A failed send is retried on the next round. Secrets: `SENDGRID_API_KEY` (Mail Send only), `ALERT_EMAIL`.
-- **Nightly backups** reads Healthchecks.io with a read-only key (`HEALTHCHECKS_READ_KEY`). It passes only if every check whose name contains "backup" is up and pinged within 30 hours. The backup jobs ping only after the database dump passes its restore test and the media copy finishes.
-- If the monitor itself stops, no check can email. So each round pings `HEALTHCHECKS_MONITOR_PING_URL`; Healthchecks.io emails when those pings stop.
-- No SMS, calls, commercial monitoring subscription or AI compute are enabled. Emails are a handful a month on the existing SendGrid plan; Healthchecks.io's free plan covers the checks.
+- Alerts cost nothing: they use the owner's free Healthchecks.io account. After each round the monitor pings `HEALTHCHECKS_MONITOR_PING_URL`, adding `/fail` with "URGENT: ShiurBank … is down" when any service is in outage (two failed checks in a row). Healthchecks.io emails once when it goes down and once when it recovers, and also if the pings stop because the monitor itself died.
+- **Nightly backups** reads Healthchecks.io with `HEALTHCHECKS_READ_KEY`. It passes only if every check whose name contains "backup" is up and pinged within 30 hours. The backup jobs ping only after the database dump passes its restore test and the media copy finishes; those checks also email on their own when a backup fails.
+- No SMS, calls, paid monitoring or AI compute. The backups row adds one free Healthchecks.io request an hour and nothing on ShiurBank's providers.
 
 ## Costs and quotas
 
