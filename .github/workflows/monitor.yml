@@ -1,8 +1,11 @@
 name: Check ShiurBank services
 # GitHub drops most short cron runs (in practice this ran only 2-7 times a day).
 # So each run checks every five minutes for about 5.5 hours, then starts the
-# next run itself. The cron below is only a backstop that restarts the chain
-# if a run is ever lost; the concurrency group keeps at most one run going.
+# next run itself. Two watchers run side by side: "a" does the checks and "b"
+# only steps in when checks stop for ten minutes. GitHub can lose the machine a
+# run is on and still count it as running for hours (Dec 24 2026), so one watcher
+# alone can go blind. The cron below restarts either one if its chain is lost;
+# each concurrency group keeps at most one of each going.
 on:
   workflow_dispatch:
     inputs:
@@ -10,16 +13,25 @@ on:
         description: Run all checks, including hourly upload checks, on the first round
         type: boolean
         default: false
+      slot:
+        description: Which watcher to start
+        type: choice
+        options: [both, a, b]
+        default: both
   schedule:
     - cron: '7 * * * *'
 permissions:
   contents: write
   actions: write
-concurrency:
-  group: service-monitor
-  cancel-in-progress: false
 jobs:
   monitor:
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: ${{ fromJSON((inputs.slot == 'a' || inputs.slot == 'b') && format('["{0}"]', inputs.slot) || '["a","b"]') }}
+    concurrency:
+      group: service-monitor-${{ matrix.slot }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
@@ -43,24 +55,27 @@ jobs:
           SEARCH_QUERY: ${{ vars.SEARCH_QUERY }}
           ENABLE_UPLOAD_CHECKS: ${{ vars.ENABLE_UPLOAD_CHECKS }}
           FORCE_CHECKS: ${{ inputs.force }}
+          SLOT: ${{ matrix.slot }}
           HEALTHCHECKS_READ_KEY: ${{ secrets.HEALTHCHECKS_READ_KEY }}
           HEALTHCHECKS_MONITOR_PING_URL: ${{ secrets.HEALTHCHECKS_MONITOR_PING_URL }}
         run: |
           end=$(( $(date +%s) + 330 * 60 ))
           failed=0
           round=0
+          # Fixed clock times, half a round apart, so the two never check at once.
+          offset=0
+          if [ "$SLOT" = "b" ]; then offset=150; fi
           while :; do
-            started=$(date +%s)
-            args="--publish"
-            if [ "$round" = 0 ] && [ "$FORCE_CHECKS" = "true" ]; then args="--publish --force"; fi
+            args="--publish --slot=$SLOT"
+            if [ "$round" = 0 ] && [ "$FORCE_CHECKS" = "true" ] && [ "$SLOT" = "a" ]; then args="$args --force"; fi
             echo "::group::Round $round at $(date -u +%H:%M:%SZ)"
             if ! timeout 7m node scripts/run.mjs $args; then failed=1; fi
             echo "::endgroup::"
             round=$(( round + 1 ))
-            next=$(( started + 300 ))
+            now=$(date +%s)
+            next=$(( (now - offset) / 300 * 300 + 300 + offset ))
             if [ "$next" -ge "$end" ]; then break; fi
-            wait=$(( next - $(date +%s) ))
-            if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+            sleep $(( next - now ))
           done
           echo "Finished $round rounds."
           exit $failed
@@ -68,4 +83,5 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run monitor.yml -R "$GITHUB_REPOSITORY" --ref main
+          SLOT: ${{ matrix.slot }}
+        run: gh workflow run monitor.yml -R "$GITHUB_REPOSITORY" --ref main -f slot="$SLOT"

@@ -3,9 +3,11 @@ import { CHECKS } from '../lib/catalog.mjs';
 import { emptyState, isDue, applyResults } from '../lib/state.mjs';
 import { createProbes, executeCheck } from '../lib/probes.mjs';
 import { requestStats } from '../lib/http.mjs';
+import { shouldRun } from '../lib/turn.mjs';
 const env = process.env;
 const publish = process.argv.includes('--publish');
 const force = process.argv.includes('--force');
+const slot = process.argv.find(arg=>arg.startsWith('--slot='))?.slice(7);
 const only = process.argv.find(arg=>arg.startsWith('--only='))?.slice(7).split(',');
 const repository = 'ilevin1/shiurbank-status';
 async function github(route,options={}) {
@@ -22,6 +24,10 @@ if(publish) {
   try{prior=JSON.parse(await readFile('output/state.json','utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
 }
 const now=Date.now();
+if(!force&&!shouldRun(slot,prior.generatedAt,now)) {
+  console.log(`Watcher ${slot}: the last checks were at ${prior.generatedAt}, so nothing to do.`);
+  process.exit(0);
+}
 const {probes,closeSessions}=createProbes(env);
 const selected=CHECKS.filter(check=>(!only||only.includes(check.id))&&(force||isDue(check,prior.checks[check.id],now)));
 const results=[];
